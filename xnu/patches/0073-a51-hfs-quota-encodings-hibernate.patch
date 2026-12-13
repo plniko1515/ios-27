@@ -1,0 +1,61 @@
+diff --git a/bsd/conf/Makefile.template b/bsd/conf/Makefile.template
+index 3f557e4..da54f6d 100644
+--- a/bsd/conf/Makefile.template
++++ b/bsd/conf/Makefile.template
+@@ -54,7 +54,7 @@ a51_pthread_synch.o_INCFLAGS = $(A51_PTHREAD_INC)
+ 
+ # Compile the real HFS sources with their kext KPI header view.
+ A51_HFS_ROOT = $(SRCROOT)/bsd/a51_hfs
+-A51_HFS_OBJS = BTree.o BTreeAllocate.o BTreeMiscOps.o BTreeNodeOps.o BTreeNodeReserve.o BTreeScanner.o BTreeTreeOps.o BTreeWrapper.o CatalogUtilities.o FileExtentMapping.o FileIDsServices.o MacOSStubs.o UnicodeWrappers.o VolumeAllocation.o hfs_attrlist.o hfs_btreeio.o hfs_catalog.o hfs_chash.o hfs_cnode.o hfs_cprotect.o hfs_endian.o hfs_extents.o hfs_fsinfo.o hfs_hotfiles.o hfs_journal.o hfs_link.o hfs_lookup.o hfs_notification.o hfs_quota.o hfs_readwrite.o hfs_resize.o hfs_search.o hfs_vfsops.o hfs_vfsutils.o hfs_vnops.o hfs_xattr.o rangelist.o a51_hfs_iokit.o
++A51_HFS_OBJS = BTree.o BTreeAllocate.o BTreeMiscOps.o BTreeNodeOps.o BTreeNodeReserve.o BTreeScanner.o BTreeTreeOps.o BTreeWrapper.o CatalogUtilities.o FileExtentMapping.o FileIDsServices.o MacOSStubs.o UnicodeWrappers.o VolumeAllocation.o hfs_attrlist.o hfs_btreeio.o hfs_catalog.o hfs_chash.o hfs_cnode.o hfs_cprotect.o hfs_endian.o hfs_extents.o hfs_fsinfo.o hfs_hotfiles.o hfs_journal.o hfs_link.o hfs_lookup.o hfs_notification.o hfs_quota.o hfs_readwrite.o hfs_resize.o hfs_search.o hfs_vfsops.o hfs_vfsutils.o hfs_vnops.o hfs_xattr.o rangelist.o hfs_encodings.o hfs_encodinghint.o a51_hfs_iokit.o
+ $(foreach o,$(A51_HFS_OBJS),$(eval $(o)_CFLAGS_ADD += -include $(A51_HFS_ROOT)/a51_hfs_compat.h -I$(A51_HFS_ROOT) -I$(A51_HFS_ROOT)/upstream -I$(A51_HFS_ROOT)/upstream/core))
+ endif
+ 
+diff --git a/bsd/conf/files b/bsd/conf/files
+index e745765..ab89e3b 100644
+--- a/bsd/conf/files
++++ b/bsd/conf/files
+@@ -670,6 +670,8 @@ bsd/a51_hfs/upstream/core/hfs_vfsutils.c	optional a51
+ bsd/a51_hfs/upstream/core/hfs_vnops.c	optional a51
+ bsd/a51_hfs/upstream/core/hfs_xattr.c	optional a51
+ bsd/a51_hfs/upstream/core/rangelist.c	optional a51
++bsd/a51_hfs/upstream/hfs_encodings/hfs_encodings.c	optional a51
++bsd/a51_hfs/upstream/hfs_encodings/hfs_encodinghint.c	optional a51
+ bsd/a51_hfs/a51_hfs_iokit.c	optional a51
+ bsd/kern/a51_root_policy.c	optional a51
+ bsd/kern/a51_sandbox.c	optional a51
+diff --git a/bsd/kern/kern_proc.c b/bsd/kern/kern_proc.c
+index 3cfa4ef..497109a 100644
+--- a/bsd/kern/kern_proc.c
++++ b/bsd/kern/kern_proc.c
+@@ -6805,6 +6805,21 @@ out:
+ 	return error;
+ }
+ 
++#if defined(ARM64_BOARD_CONFIG_A51) && XNU_TARGET_OS_OSX
++/*
++ * A51/DXB stub: hibernation/freezer is not implemented on this platform,
++ * but the generated sysent still references pid_hibernate. Report ENOTSUP.
++ */
++int
++pid_hibernate(struct proc *p __unused, struct pid_hibernate_args *args, int *ret)
++{
++	if (ret != NULL) {
++		*ret = ENOTSUP;
++	}
++	return 0;
++}
++#endif /* ARM64_BOARD_CONFIG_A51 && XNU_TARGET_OS_OSX */
++
+ #if !XNU_TARGET_OS_OSX
+ /*
+  * Freeze the specified process (provided in args->pid), or find and freeze a PID.
+diff --git a/config/MASTER.arm64.a51 b/config/MASTER.arm64.a51
+index 2131f6d..70ff7a6 100644
+--- a/config/MASTER.arm64.a51
++++ b/config/MASTER.arm64.a51
+@@ -134,3 +134,4 @@ options   CONFIG_KERNEL_TBI		# <kernel_tbi>
+ options   CONFIG_KERNEL_TAGGING		# <kernel_tagging>
+ 
+ options A51
++options quota		# HFS quota calls qf_*/dq* in vfs_quota.c

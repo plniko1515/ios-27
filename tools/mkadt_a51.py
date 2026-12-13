@@ -7,9 +7,9 @@ and from the live phone (CPU0 is Cortex-A53, part 0xd03). The kernel is
 xnu-12377 (via the B2L patch series renamed to A51), so the bootloader seed
 is always 256 bytes.
 
-Identity: the embedded XNULOADER v3 in the A51 UEFI tree advertises the
-iPhone X (D22AP / iPhone10,3). Keep that identity for the first boot; use
---ios26 for the iPhone 11 (N104AP) userland later, as in mkadt_herolte.py.
+Identity: iOS 27 (iPhone17,2 / D94) by default, matching beyond2lte-ios.
+--ios26 selects the iPhone 11 (N104AP) identity, --ios16 the iPhone X
+(D22AP) identity used by the XNULOADER v3 experiments.
 """
 import argparse
 import os
@@ -97,7 +97,7 @@ def add_bluetooth_isp(root):
 
 
 def build(canvas=(FB_WIDTH, FB_HEIGHT), dram=(DRAM_BASE, DRAM_SIZE),
-          scale=3, ios26=False, donor=None):
+          scale=3, identity='ios27', donor=None):
     # xnu-12377 wants a 256-byte bootloader seed.
     root = mkadt.build(seed=os.urandom(256), qemu=True, donor=donor)
     if scale == 2:
@@ -113,8 +113,14 @@ def build(canvas=(FB_WIDTH, FB_HEIGHT), dram=(DRAM_BASE, DRAM_SIZE),
         set_prop(product, 'artwork-scale-factor', mkadt.u32(2))
         set_prop(ensure_child(root, 'buttons'), 'home-button-type', mkadt.u32(1))
         canvas = (750, 1334)
-    # Identity: iPhone X by default (matches XNULOADER v3), iPhone 11 with --ios26.
-    board, machine, target = ('N104AP', 'iPhone12,1', 'N104') if ios26 else ('D22AP', 'iPhone10,3', 'D22')
+    # Identity: iOS 27 (iPhone17,2 / D94, as beyond2lte-ios) by default.
+    # --ios26 selects the iPhone 11 (N104AP) userland, --ios16 the iPhone X.
+    if identity == 'ios16':
+        board, machine, target = ('D22AP', 'iPhone10,3', 'D22')
+    elif identity == 'ios26':
+        board, machine, target = ('N104AP', 'iPhone12,1', 'N104')
+    else:
+        board, machine, target = ('D94AP', 'iPhone17,2', 'D94')
     set_prop(root, 'compatible', mkadt.cstr(board) + mkadt.cstr(machine) +
              mkadt.cstr('samsung,a51') + mkadt.cstr('samsung,exynos9611') +
              mkadt.cstr('AppleARM'))
@@ -122,7 +128,7 @@ def build(canvas=(FB_WIDTH, FB_HEIGHT), dram=(DRAM_BASE, DRAM_SIZE),
     set_prop(root, 'target-type', mkadt.cstr(target))
     set_prop(root, 'target-sub-type', mkadt.cstr(board))
     chosen = child(root, 'chosen')
-    if ios26:
+    if identity == 'ios26':
         set_prop(chosen, 'chip-id', mkadt.u32(0x8030))      # A13
     # xnu-12377 asserts _unsafe_kernel_text_initialized unless the bootloader
     # says whether it will lock kernel text (machine_routines.c); 1 = read-only.
@@ -144,7 +150,9 @@ def build(canvas=(FB_WIDTH, FB_HEIGHT), dram=(DRAM_BASE, DRAM_SIZE),
     except ValueError:
         product = ensure_child(root, 'product')
         set_prop(product, 'product-name',
-                 mkadt.cstr('iPhone 11' if ios26 else 'iPhone X'))
+                 mkadt.cstr('iPhone 16 Pro Max' if identity == 'ios27'
+                            else 'iPhone 11' if identity == 'ios26'
+                            else 'iPhone X'))
         set_prop(product, 'model', mkadt.cstr(machine))
         set_prop(product, 'board-config', mkadt.cstr(board))
         set_prop(product, 'artwork-device-idiom', mkadt.cstr('phone'))
@@ -255,14 +263,22 @@ if __name__ == '__main__':
                         help='iPhone XR screen, 828x1792 @2x (needs a donor ADT)')
     parser.add_argument('--iphone8', action='store_true',
                         help='iPhone 8 screen, 750x1334 @2x, with a home button')
+    parser.add_argument('--identity', choices=('ios27', 'ios26', 'ios16'),
+                        default='ios27',
+                        help='software identity: ios27=iPhone17,2/D94 (default, '
+                             'as beyond2lte-ios), ios26=iPhone12,1/N104AP, '
+                             'ios16=iPhone10,3/D22AP')
     parser.add_argument('--ios26', action='store_true',
-                        help='iPhone 11 identity (N104AP) for the iOS 27 userland')
+                        help='alias for --identity ios26')
+    parser.add_argument('--ios16', action='store_true',
+                        help='alias for --identity ios16')
     parser.add_argument('--donor', type=Path,
                         help='real device tree for /product (DeviceTree.d22ap payload)')
     args = parser.parse_args()
+    identity = 'ios26' if args.ios26 else 'ios16' if args.ios16 else args.identity
     canvas = tuple(int(v) for v in args.canvas.lower().split('x'))
     dram = (BANK2_BASE, min(args.bank2_mb << 20, BANK2_SIZE)) if args.bank2 else (DRAM_BASE, DRAM_SIZE)
     blob = adt.serialize(build(canvas, dram, 8 if args.iphone8 else 2 if args.scale2 else 3,
-                               ios26=args.ios26, donor=str(args.donor) if args.donor else None))
+                               identity=identity, donor=str(args.donor) if args.donor else None))
     args.output.write_bytes(blob)
     print(f'{args.output}: {len(blob)} bytes')
