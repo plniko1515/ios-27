@@ -48,8 +48,35 @@ jobs:
                  '-Wno-packed -mcpu=cortex-a53 -march=armv8-a+crypto"')
           text = path.read_text()
           assert text.count(old) == 1, 'darwin-xnu-build firehose line changed'
-          path.write_text(text.replace(old, new))
+          text = text.replace(old, new)
           print('firehose:', new)
+
+          # DXB's patches() runs six sed edits before applying PATCH_DIR/*.patch.
+          # Two of them rewrite the exact lines the A51 patch series also edits
+          # (bsd/sys/make_symbol_aliasing.sh AVAILABILITY_PL, makedefs/MakeInc.def
+          # LDFLAGS_KERNEL_SDK/INCFLAGS_SDK), which makes patch 0001 fail and
+          # cascades into every later patch. Move those seds to after the patch
+          # loop; the A51_DEPSROOT env (set to the DXB fakeroot in the Build step)
+          # then makes them optional for availability.pl and the kernel include/lib
+          # paths, exactly as the B2L MakeInc.def conditionals expect.
+          lines = text.splitlines(keepends=True)
+          start = next(i for i, l in enumerate(lines) if l.startswith('patches() {'))
+          end = next(i for i, l in enumerate(lines) if l.startswith('build_bootstrap_cmds()'))
+          sed_idx = [i for i in range(start, end)
+                     if lines[i].lstrip().startswith("sed -i ''")]
+          assert len(sed_idx) == 6, f'expected 6 DXB seds in patches(), got {len(sed_idx)}'
+          seds = [lines[i] for i in sed_idx]
+          for i in reversed(sed_idx):
+              del lines[i]
+          # Recompute bounds after deletion, then find the patch-loop 'done'.
+          loop_done = next(
+              i for i in range(start, end)
+              if 'Skipping patch' in lines[i])
+          loop_done = next(i for i in range(loop_done, end)
+                           if lines[i].strip() == 'done')
+          lines[loop_done + 1:loop_done + 1] = seds
+          path.write_text(''.join(lines))
+          print(f'moved {len(seds)} DXB seds after the patch loop (line {loop_done})')
           PY
 
       - name: Deps
@@ -70,6 +97,10 @@ jobs:
         working-directory: dxb
         env:
           MAKEFLAGS: -k
+          # B2L/A51 MakeInc.def + make_symbol_aliasing.sh look here for
+          # availability.pl and the firehose kernel include/lib paths;
+          # DXB installs all of them under its fakeroot.
+          A51_DEPSROOT: ${{ github.workspace }}/dxb/fakeroot
         run: |
           set -o pipefail
           bash build.sh 2>&1 | tee ../build.log
