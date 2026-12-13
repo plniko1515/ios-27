@@ -1,0 +1,69 @@
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+index 353c382..81ce843 100644
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -174,10 +174,11 @@
+  */
+ #if defined(A51)
+ .macro A51_CPU_INDEX logical, scratch, reject
++    /* Exynos 9611 architectural MPIDR (exynos9611.dts):
++     * A53: Aff1=0, Aff0=0..3 -> logical 0..3
++     * A73: Aff1=1, Aff0=0..3 -> logical 4..7 */
+     mrs \scratch, MIDR_EL1
+     ubfx \scratch, \scratch, #24, #8
+-    cmp \scratch, #0x53
+-    b.eq .La51_index_m4\@
+     cmp \scratch, #0x41
+     b.ne \reject
+     mrs \logical, MPIDR_EL1
+@@ -185,37 +186,26 @@
+     cbnz \scratch, \reject
+     ubfx \scratch, \logical, #32, #8
+     cbnz \scratch, \reject
+-    tst \logical, #0xff
+-    b.ne \reject
+-    ubfx \logical, \logical, #8, #8
+-    cmp \logical, #6
+-    b.hs \reject
++    ubfx \scratch, \logical, #8, #8
++    and \logical, \logical, #0xff
++    cmp \scratch, #1
++    b.eq .La51_index_big\@
++    cbnz \scratch, \reject
+     mrs \scratch, MIDR_EL1
+     ubfx \scratch, \scratch, #4, #12
+-    cmp \logical, #4
+-    b.hs .La51_index_a75\@
+-    cmp \scratch, #A51_A55_PART
++    cmp \scratch, #A51_A53_PART
+     b.ne \reject
+-    b .La51_index_done\@
+-.La51_index_a75\@:
+-    cmp \scratch, #A51_A75_PART
+-    b.ne \reject
+-    b .La51_index_done\@
+-.La51_index_m4\@:
+-    mrs \logical, MPIDR_EL1
+-    ubfx \scratch, \logical, #16, #8
+-    cbnz \scratch, \reject
+-    ubfx \scratch, \logical, #32, #8
+-    cbnz \scratch, \reject
+-    and \logical, \logical, #0xffff
+-    sub \logical, \logical, #0x100
+-    cmp \logical, #2
++    cmp \logical, #4
+     b.hs \reject
+-    add \logical, \logical, #6
++    b .La51_index_done\@
++.La51_index_big\@:
+     mrs \scratch, MIDR_EL1
+     ubfx \scratch, \scratch, #4, #12
+-    cmp \scratch, #A51_M4_PART
++    cmp \scratch, #A51_A73_PART
+     b.ne \reject
++    cmp \logical, #4
++    b.hs \reject
++    add \logical, \logical, #4
+ .La51_index_done\@:
+ .endmacro
+ 

@@ -25,7 +25,7 @@ DEFAULT_CMDLINE = (
     "rd=a51-userdata a51_root_rw=1 a51_unsealed_root=1 a51_arm64e_compat=1 "
     "a51_pacga_siphash=1 a51_pacga_pair=1 cs_enforcement_disable=1 "
     "launchd_unsecure_cache=1 a51_system_log=1 a51_native_cache=1 a51_diag=1 "
-    "a51_userspace_bootstrap=1 exception_log_max_pid=4096"
+    "exception_log_max_pid=4096"
 )
 
 

@@ -1,0 +1,32 @@
+diff --git a/osfmk/vm/vm_compressor.c b/osfmk/vm/vm_compressor.c
+index 147488f..edd794d 100644
+--- a/osfmk/vm/vm_compressor.c
++++ b/osfmk/vm/vm_compressor.c
+@@ -2858,8 +2858,10 @@ compressor_needs_to_swap()
+ 
+ #if (XNU_TARGET_OS_OSX && __arm64__)
+ 	/*
+-	 * Thrashing detection disabled.
++	 * Thrashing detection disabled. The jetsam check below still
++	 * reads the flag, so keep it defined (false) on this platform.
+ 	 */
++	bool compressor_is_thrashing = false;
+ #else /* (XNU_TARGET_OS_OSX && __arm64__) */
+ 
+ 	bool compressor_is_thrashing = vm_compressor_is_thrashing();
+diff --git a/osfmk/vm/vm_compressor_backing_store.c b/osfmk/vm/vm_compressor_backing_store.c
+index 96f36cc..a5e10c0 100644
+--- a/osfmk/vm/vm_compressor_backing_store.c
++++ b/osfmk/vm/vm_compressor_backing_store.c
+@@ -174,6 +174,11 @@ boolean_t vm_swap_force_defrag = FALSE, vm_swap_force_reclaim = FALSE;
+ 
+ #define VM_MAX_SWAP_FILE_NUM            100
+ #define VM_SWAPFILE_DELAYED_TRIM_MAX    128
++/* vm_compressor_swap_init_swap_file_limit() uses these under CONFIG_JETSAM
++ * on every platform; mirror the non-OSX values so OSX builds link. */
++#define VM_MAX_SWAP_FILE_SWAP_ENABLED_NUM (4ULL * (1ULL << 30) / MAX_SWAP_FILE_SIZE)
++#define VM_MIN_SWAP_FILE_SWAP_ENABLED_NUM (4ULL * (1ULL << 30) / MAX_SWAP_FILE_SIZE)
++#define VM_SWAP_MIN_VOLUME_CAPACITY       (128ULL * (1ULL << 30))
+ 
+ #define VM_SWAP_SHOULD_DEFRAGMENT()     (((vm_swap_force_defrag == TRUE) || (c_swappedout_sparse_count > (vm_swapfile_total_segs_used / 4))) ? 1 : 0)
+ #define VM_SWAP_SHOULD_PIN(_size)       (vm_swappin_avail > 0 && vm_swappin_avail >= (int64_t)(_size))
