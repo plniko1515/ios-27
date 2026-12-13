@@ -10,7 +10,7 @@ on:
         description: RELEASE / DEVELOPMENT / DEBUG
         default: DEVELOPMENT
   push:
-    branches: [main, a51]
+    branches: [main, master, a51]
     paths:
       - "xnu/patches/**"
       - ".github/workflows/xnu-a51.yml"
@@ -24,8 +24,9 @@ env:
 
 jobs:
   build:
-    runs-on: macos-15-intel
-    timeout-minutes: 180
+    # DXB upstream builds 26.5 on macos-latest with Xcode_26.1.
+    runs-on: macos-latest
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -34,7 +35,9 @@ jobs:
           git init -q dxb
           git -C dxb fetch -q --depth 1 "$DXB_REPO" "$DXB_SHA"
           git -C dxb checkout -q FETCH_HEAD
-          cp xnu/patches/*.patch xnu/patches/*.sh dxb/patches/
+          # For 26.x DXB looks in patches/<version>/ first, else patches/26.0/.
+          mkdir -p dxb/patches/26.5
+          cp xnu/patches/*.patch xnu/patches/*.sh dxb/patches/26.5/
           python3 - dxb/build.sh "$MACHINE_CONFIG" <<'PY'
           import sys
           from pathlib import Path
@@ -55,7 +58,9 @@ jobs:
           printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/xcodes >/dev/null
           sudo chmod +x /usr/local/bin/xcodes
           sw_vers
-          XC=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
+          XC=""
+          [ -d /Applications/Xcode_26.1.app ] && XC=/Applications/Xcode_26.1.app
+          [ -n "$XC" ] || XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           [ -n "$XC" ] || XC=$(ls -d /Applications/Xcode_*.app | sort -V | head -1)
           echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
           sudo xcode-select -s "$XC"
