@@ -127,6 +127,8 @@ def build(canvas=(FB_WIDTH, FB_HEIGHT), dram=(DRAM_BASE, DRAM_SIZE),
     # xnu-12377 asserts _unsafe_kernel_text_initialized unless the bootloader
     # says whether it will lock kernel text (machine_routines.c); 1 = read-only.
     set_prop(chosen, 'kernel-ctrr-to-be-enabled', mkadt.u32(1))
+    # B2L-derived UFS transport requires the boot LUN from /chosen (LUN 0 on A51).
+    set_prop(chosen, 'a51,boot-ufs-lun', mkadt.u32(0))
     set_prop(chosen, 'dram-base', mkadt.u64(dram[0]))
     set_prop(chosen, 'dram-size', mkadt.u64(dram[1]))
     set_prop(chosen, 'firmware-version', mkadt.cstr('a51-entry'))

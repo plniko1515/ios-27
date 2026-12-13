@@ -2,9 +2,9 @@ diff --git a/bsd/dev/a51_ufs_transport.c b/bsd/dev/a51_ufs_transport.c
 new file mode 100644
 --- /dev/null
 +++ b/bsd/dev/a51_ufs_transport.c
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,257 @@
 +/* SPDX-License-Identifier: BSD-2-Clause */
-+/* Native Exynos 9820 UFS transport. Inherit a live calibrated link; never
++/* Native Exynos 9611 UFS transport. Inherit a live calibrated link; never
 + * invoke firmware callbacks or reset HCE/PHY. The BSD adapter limits storage
 + * writes to its validated SYSTEM extent; this interface is kernel-internal. */
 +#if defined(ARM64_BOARD_CONFIG_A51)
@@ -168,9 +168,11 @@ new file mode 100644
 +    lun=property;
 +    if(*lun>7) { error=ENXIO;goto done; }
 +    host.geometry.lun=*lun;
-+    host.hci=ml_io_map(0x13d60000,4096);host.vs=ml_io_map(0x13d61000,4096);
++    /* Exynos 9611: UFSHCI at 0x13520000, vendor HCI window at 0x13521100
++     * (exynos9611.dts ufs@13520000; matches the UEFI ExynosUfsPlatformDxe). */
++    host.hci=ml_io_map(0x13520000,4096);host.vs=ml_io_map(0x13521000,4096);
 +    if(!host.hci || !host.vs) { error=ENOMEM;goto done; }
-+    host.vs+=0x100; /* Exact public vendor register window starts at0x13d61100. */
++    host.vs+=0x100; /* Exact public vendor register window starts at0x13521100. */
 +    if(kmem_alloc_contig(kernel_map,&host.dma,A51_UFS_DMA_SIZE,PAGE_MASK,0,0,
 +        KMA_DATA|KMA_ZERO|KMA_PERMANENT,VM_KERN_MEMORY_IOKIT)!=KERN_SUCCESS) {
 +        error=ENOMEM;goto done;

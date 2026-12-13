@@ -4,7 +4,7 @@ new file mode 100644
 +++ b/iokit/Kernel/arm/A51PlatformExpert.cpp
 @@ -0,0 +1,62 @@
 +/* SPDX-License-Identifier: BSD-2-Clause
-+ * Minimal non-Apple device-tree platform for the Exynos 9820 first boot.
++ * Minimal non-Apple device-tree platform for the Exynos 9611 first boot.
 + */
 +#include <pexpert/arm64/board_config.h>
 +#if defined(A51)

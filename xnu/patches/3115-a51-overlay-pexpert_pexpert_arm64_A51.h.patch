@@ -2,11 +2,11 @@ diff --git a/pexpert/pexpert/arm64/A51.h b/pexpert/pexpert/arm64/A51.h
 new file mode 100644
 --- /dev/null
 +++ b/pexpert/pexpert/arm64/A51.h
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,39 @@
 +/* SPDX-License-Identifier: BSD-2-Clause
-+ * Exynos 9820 first-boot target. Generic ARMv8 instructions, no Apple PAC/BTI.
-+ * GICv2 and 26 MHz architected counter are described by the stock DTB.
-+ * SMP trial adds the two M4 cores to the proven four A55 and two A75.
++ * Exynos 9611 first-boot target. Generic ARMv8 instructions, no Apple PAC/BTI.
++ * GICv2 (0x12301000) and 26 MHz architected counter are described by the stock DTB.
++ * SMP: four Cortex-A53 + four Cortex-A73 (no M4 cluster).
 + */
 +#ifndef _PEXPERT_ARM64_A51_H
 +#define _PEXPERT_ARM64_A51_H
@@ -29,8 +29,9 @@ new file mode 100644
 +#define __ARM_DEBUG__                   7
 +#define __ARM_ENABLE_SWAP__             1
 +#define __ARM_V8_CRYPTO_EXTENSIONS__     1
-+/* Exynos 9820 implements PAN. Exception entry may set PSTATE.PAN;
-+ * stock XNU copyio must temporarily clear it for checked EL0 accesses. */
++/* PAN is used opportunistically: exception entry may set PSTATE.PAN where
++ * implemented; stock XNU copyio must temporarily clear it for checked EL0
++ * accesses. Runtime feature detection gates actual PAN use. */
 +#define __ARM_PAN_AVAILABLE__           1
 +#define HAS_GIC_V3                      0
 +#define A51_TIMER_INTID                 27
