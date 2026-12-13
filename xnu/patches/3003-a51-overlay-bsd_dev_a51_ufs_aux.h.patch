@@ -1,0 +1,14 @@
+diff --git a/bsd/dev/a51_ufs_aux.h b/bsd/dev/a51_ufs_aux.h
+new file mode 100644
+--- /dev/null
++++ b/bsd/dev/a51_ufs_aux.h
+@@ -0,0 +1,9 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef A51_UFS_AUX_H
++#define A51_UFS_AUX_H
++#include "a51_ufs_core.h"
++#define A51_SYSTEM_LOG_BYTES (16ULL * 1024 * 1024)
++struct a51_ufs_aux_layout { uint64_t partition_base,partition_size,hfs_size,log_base,log_size; unsigned index; };
++int a51_ufs_aux_layout(const struct a51_gpt *,unsigned,uint32_t,uint64_t,struct a51_ufs_aux_layout *);
++int a51_ufs_aux_hfs(const unsigned char *,const unsigned char *,uint64_t);
++#endif

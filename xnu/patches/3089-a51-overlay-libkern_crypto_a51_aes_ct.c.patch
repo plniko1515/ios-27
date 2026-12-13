@@ -1,0 +1,10 @@
+diff --git a/libkern/crypto/a51_aes_ct.c b/libkern/crypto/a51_aes_ct.c
+new file mode 100644
+--- /dev/null
++++ b/libkern/crypto/a51_aes_ct.c
+@@ -0,0 +1,5 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++/* BearSSL sources are fetched at an immutable commit by scripts/stage-bearssl.py. */
++#if defined(ARM64_BOARD_CONFIG_A51)
++#include "a51_bearssl/src/symcipher/aes_ct.c"
++#endif

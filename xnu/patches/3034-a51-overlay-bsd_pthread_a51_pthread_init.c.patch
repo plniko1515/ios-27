@@ -1,0 +1,31 @@
+diff --git a/bsd/pthread/a51_pthread_init.c b/bsd/pthread/a51_pthread_init.c
+new file mode 100644
+--- /dev/null
++++ b/bsd/pthread/a51_pthread_init.c
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: BSD-2-Clause
++ * Built-in Apple OSS libpthread-539.100.4, release-paired with XNU 12377.
++ */
++#if defined(ARM64_BOARD_CONFIG_A51)
++#include "a51_pthread_compat.h"
++#include "a51_libpthread/kern/kern_init.c"
++_Static_assert(sizeof(struct ksyn_waitq_element) == 56,
++    "A51 kernel wait-element storage must match the real LP64 provider ABI");
++_Static_assert(__alignof__(struct ksyn_waitq_element) == 8,
++    "A51 provider wait-element alignment changed");
++_Static_assert(offsetof(struct ksyn_waitq_element, kwe_uth) == 48,
++    "A51 provider wait-element trailing uthread offset changed");
++#define XNU_KERNEL_PRIVATE 1
++#include <kern/startup.h>
++#include <pexpert/pexpert.h>
++__startup_func static void
++a51_pthread_register(void)
++{
++	kern_return_t kr = a51_pthread_start(NULL, NULL);
++	if (kr != KERN_SUCCESS || a51_pthread_kern == NULL) {
++		panic("A51 pthread provider registration failed: %d", kr);
++	}
++	kprintf("A51 pthread: libpthread-539.100.4 registered\n");
++}
++STARTUP(EARLY_BOOT, STARTUP_RANK_SECOND, a51_pthread_register);
++#endif

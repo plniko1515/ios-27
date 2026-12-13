@@ -1,0 +1,29 @@
+diff --git a/osfmk/arm64/a51_diag.h b/osfmk/arm64/a51_diag.h
+new file mode 100644
+--- /dev/null
++++ b/osfmk/arm64/a51_diag.h
+@@ -0,0 +1,24 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++#ifndef A51_DIAG_H
++#define A51_DIAG_H
++#include <stdint.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* Keys below are already obfuscated scalar snapshots, never label pointers. */
++void a51_diag_mach_construct(uint32_t,uint32_t,uint32_t,uint32_t,uint64_t,uint64_t,int);
++void a51_diag_mach_validate(uint32_t,uint32_t,uint32_t,uint64_t,uint64_t,uint32_t,uint64_t,uint64_t,int,unsigned);
++void a51_diag_progress(void);
++void a51_diag_record(const char*,...) __attribute__((format(printf,1,2)));
++void a51_diag_wait(const char*,uint64_t,uint64_t,uint64_t);
++void a51_diag_ipc(int,uint64_t,uint32_t,uint32_t,int32_t,uint32_t,uint32_t,uint32_t);
++void a51_diag_receive(uint64_t,uint32_t,uint32_t,uint64_t,uint32_t,uint64_t);
++void a51_diag_ports(int,int32_t,uint32_t,uint64_t,uint64_t,uint32_t,uint32_t);
++void a51_diag_sonce(uint64_t,uint32_t,uint64_t);
++void a51_diag_checkpoint(void);
++void a51_diag_syscall(unsigned,int,const uint64_t*);
++void a51_diag_service(const char*,const char*,uint64_t);
++#ifdef __cplusplus
++}
++#endif
++#endif

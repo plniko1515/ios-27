@@ -1,0 +1,37 @@
+diff --git a/iokit/Kernel/arm/a51_aks_core.h b/iokit/Kernel/arm/a51_aks_core.h
+new file mode 100644
+--- /dev/null
++++ b/iokit/Kernel/arm/a51_aks_core.h
+@@ -0,0 +1,32 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++#ifndef A51_AKS_CORE_H
++#define A51_AKS_CORE_H
++#include <stddef.h>
++#include <stdint.h>
++#define A51_AKS_MAX_SCALARS 4u
++#define A51_AKS_MAX_STRUCTURE 256u
++/* Volatile, no-passcode development state only. No SEP, encryption, key wrapping
++ * or persistent keybag representation is implemented by this service. */
++struct a51_aks_client { uint8_t opened,closed; };
++struct a51_aks_call {
++    uint32_t selector;
++    const uint64_t *scalar_input;
++    size_t scalar_input_count;
++    const void *structure_input;
++    size_t structure_input_size;
++    size_t scalar_output_capacity,structure_output_capacity;
++};
++struct a51_aks_reply {
++    uint64_t scalars[A51_AKS_MAX_SCALARS];
++    size_t scalar_count;
++    uint8_t structure[A51_AKS_MAX_STRUCTURE];
++    size_t structure_size;
++};
++enum a51_aks_result {
++    A51_AKS_SUCCESS=0,A51_AKS_UNSUPPORTED,A51_AKS_BAD_ARGUMENT,
++    A51_AKS_NOT_OPEN,A51_AKS_NOT_FOUND,A51_AKS_NO_SPACE
++};
++void a51_aks_client_init(struct a51_aks_client *);
++void a51_aks_client_close(struct a51_aks_client *);
++enum a51_aks_result a51_aks_dispatch(struct a51_aks_client *,const struct a51_aks_call *,struct a51_aks_reply *);
++#endif

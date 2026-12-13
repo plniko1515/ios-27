@@ -1,0 +1,47 @@
+diff --git a/iokit/Kernel/arm/A51SecTsParser.h b/iokit/Kernel/arm/A51SecTsParser.h
+new file mode 100644
+--- /dev/null
++++ b/iokit/Kernel/arm/A51SecTsParser.h
+@@ -0,0 +1,42 @@
++/** @file
++  Host-testable Samsung sec_ts coordinate-event parser.
++
++  The wire format is intentionally expressed with C built-in integer types so
++  this file can be compiled both by EDK II and by a host C compiler.
++**/
++
++#ifndef A51_SEC_TS_PARSER_H
++#define A51_SEC_TS_PARSER_H
++
++#define A51_SEC_TS_EVENT_SIZE  8
++#define A51_SEC_TS_MAX_COORD   4095
++
++typedef unsigned char   A51_U8;
++typedef unsigned short  A51_U16;
++
++typedef enum {
++  A51SecTsIgnored = 0,
++  A51SecTsUpdated,
++  A51SecTsInvalid
++} A51_SEC_TS_PARSE_RESULT;
++
++typedef struct {
++  A51_U8   Active;
++  A51_U8   TouchId;
++  A51_U16  X;
++  A51_U16  Y;
++  A51_U8   Pressure;
++} A51_SEC_TS_POINTER;
++
++A51_SEC_TS_PARSE_RESULT
++A51SecTsParseEvent (
++  const A51_U8         Event[A51_SEC_TS_EVENT_SIZE],
++  A51_SEC_TS_POINTER  *Pointer
++  );
++
++A51_U8
++A51SecTsRemainingEvents (
++  const A51_U8  Event[A51_SEC_TS_EVENT_SIZE]
++  );
++
++#endif

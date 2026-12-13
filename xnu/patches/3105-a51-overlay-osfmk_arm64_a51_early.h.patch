@@ -1,0 +1,32 @@
+diff --git a/osfmk/arm64/a51_early.h b/osfmk/arm64/a51_early.h
+new file mode 100644
+--- /dev/null
++++ b/osfmk/arm64/a51_early.h
+@@ -0,0 +1,27 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++#ifndef _ARM64_A51_EARLY_H_
++#define _ARM64_A51_EARLY_H_
++#include <pexpert/arm64/board_config.h>
++#if defined(A51) && !defined(ASSEMBLER)
++#include <stdint.h>
++#include <stdarg.h>
++#include <pexpert/arm64/boot.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++void a51_early_init(const boot_args *args);
++void a51_early_putc(char c);
++void a51_early_gui_present(void);
++void a51_early_trace(const char *fmt, ...);
++void a51_early_mark(unsigned stage, const char *label);
++void a51_early_critical_exit(int pid, unsigned name_space, uint64_t code, int signal, int status, const char *description);
++void a51_early_panic(const char *fmt, va_list *args);
++void a51_early_relocate(uint64_t base);
++int a51_early_range(uint64_t *physical, uint64_t *length);
++int a51_early_available(void);
++uint64_t a51_early_virtual(void);
++#ifdef __cplusplus
++}
++#endif
++#endif
++#endif

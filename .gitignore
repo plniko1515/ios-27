@@ -1,0 +1,10 @@
+work/
+boot_a51.img
+uefi_a51_boot.img
+boot_extracted/
+uefi_a51_extracted/
+port-report.json
+*.tar
+*.img
+__pycache__/
+*.pyc

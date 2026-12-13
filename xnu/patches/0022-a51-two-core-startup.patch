@@ -1,0 +1,200 @@
+--- a/osfmk/arm64/cpu.c
++++ b/osfmk/arm64/cpu.c
+@@ -1311,3 +1311,40 @@
+ 	}
+ }
+ #endif
++
++#if defined(A51)
++/* CPU-private reset inputs for the board IOCPU provider. This function only
++ * publishes already-allocated XNU state; it never allocates firmware memory. */
++extern boot_args const_boot_args;
++bool
++a51_prepare_cpu_start(unsigned cpu)
++{
++    if (cpu != 1) return false;
++    cpu_data_t *cdp = CpuDataEntries[cpu].cpu_data_vaddr;
++    if (!cdp || !ResetHandlerData.cpu_data_entries || !cdp->cpu_reset_handler)
++        return false;
++    CleanPoC_DcacheRegion((vm_offset_t)&const_boot_args, sizeof(const_boot_args));
++    CleanPoC_DcacheRegion((vm_offset_t)&ResetHandlerData, sizeof(ResetHandlerData));
++    CleanPoC_DcacheRegion((vm_offset_t)&cpu_ttep, sizeof(cpu_ttep));
++    CleanPoC_DcacheRegion((vm_offset_t)&CpuDataEntries[cpu], sizeof(CpuDataEntries[cpu]));
++    CleanPoC_DcacheRegion((vm_offset_t)cdp, sizeof(*cdp));
++    __builtin_arm_dsb(DSB_SY);
++    return true;
++}
++
++bool
++a51_cpu_signal_ready(unsigned cpu)
++{
++    if (cpu >= 2) return false;
++    cpu_data_t *cdp = CpuDataEntries[cpu].cpu_data_vaddr;
++    return cdp && !(os_atomic_load(&cdp->cpu_signal, acquire) & SIGPdisabled);
++}
++#endif
++
++#if defined(A51)
++processor_t
++a51_bind_cpu(processor_t processor)
++{
++    return thread_bind(processor);
++}
++#endif
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -200,7 +200,9 @@
+ LEXT(reset_vector)
+ 	// Preserve x0 for start_first_cpu, if called
+ 	// Unlock the core for debugging
++#if !defined(A51)
+ 	msr		OSLAR_EL1, xzr
++#endif
+ 	msr		DAIFSet, #(DAIFSC_ALL)				// Disable all interrupts
+ 
+ #if !(defined(KERNEL_INTEGRITY_KTRR) || defined(KERNEL_INTEGRITY_CTRR) || defined(KERNEL_INTEGRITY_PV_CTRR))
+@@ -362,6 +364,27 @@
+ LEXT(bootstrap_instructions)
+ 
+ #endif /* defined(KERNEL_INTEGRITY_KTRR) || defined(KERNEL_INTEGRITY_CTRR) || defined(KERNEL_INTEGRITY_PV_CTRR) */
++#if defined(A51)
++/* Legacy PSCI CPU_ON physical entry: x0 is context, not boot_args.
++ * The proven S-Boot conduit enters secondaries at EL1. Do not reconfigure
++ * EL2 or firmware traps: unexpected entry levels stop before touching state.
++ * LowResetVectorBase resolves physical CPU data using MPIDR and XNU's
++ * already-published ResetHandlerData and cpu_reset_handler.
++ */
++	.align 2
++	.globl EXT(a51_secondary_entry)
++LEXT(a51_secondary_entry)
++	msr DAIFSet, #0xf
++	mrs x1, CurrentEL
++	cmp x1, #4
++	b.ne La51_secondary_bad_el
++	msr SPSel, #1
++	b EXT(LowResetVectorBase)
++La51_secondary_bad_el:
++	wfe
++	b La51_secondary_bad_el
++#endif
++
+ 	.align 2
+ 	.globl EXT(resume_idle_cpu)
+ LEXT(resume_idle_cpu)
+--- a/pexpert/arm/pe_fiq.c
++++ b/pexpert/arm/pe_fiq.c
+@@ -13,6 +13,9 @@
+ 
+ 
+ #if defined(A51)
++#include <kern/cpu_number.h>
++extern bool a51_cpu_signal_ready(unsigned cpu);
++#include "a51_gic_target.h"
+ /*
+  * Exynos 9820 exposes the GICv2 non-secure CPU interface.  The architected
+  * virtual timer is PPI 27 and is delivered as IRQ (Group 1), not Apple FIQ.
+@@ -20,8 +23,9 @@
+  */
+ static vm_offset_t a51_gicd;
+ static vm_offset_t a51_gicc;
+-static volatile uint64_t a51_timer_irqs;
+-static volatile uint64_t a51_signal_irqs;
++static uint64_t a51_timer_irqs[MAX_CPUS];
++static uint64_t a51_signal_irqs[MAX_CPUS];
++static unsigned a51_gic_targets[MAX_CPUS];
+ 
+ static uint32_t
+ a51_gic_read(vm_offset_t base, unsigned offset)
+@@ -57,26 +61,57 @@
+ }
+ 
+ void
++a51_send_ipi(unsigned cpu)
++{
++    if (cpu >= 2) panic("A51 GIC: invalid IPI CPU");
++    unsigned target = __atomic_load_n(&a51_gic_targets[cpu], __ATOMIC_ACQUIRE);
++    unsigned sgir = a51_gic_sgir(target);
++    if (!sgir) panic("A51 GIC: target CPU has not initialized its interface");
++    __builtin_arm_dsb(DSB_ISHST);
++    a51_gic_write(a51_gicd, 0xf00, sgir);
++    __builtin_arm_dsb(DSB_SY);
++}
++
++void
+ a51_irq_record(unsigned intid)
+ {
+-	if (intid == A51_TIMER_INTID) {
+-		a51_timer_irqs++;
+-	} else if (intid == 1) {
+-		a51_signal_irqs++;
+-	}
++    unsigned cpu = cpu_number();
++    if (cpu >= 2) panic("A51 GIC: interrupt on unexpected CPU");
++    if (intid == A51_TIMER_INTID)
++        __atomic_add_fetch(&a51_timer_irqs[cpu], 1, __ATOMIC_RELAXED);
++    else if (intid == 1)
++        __atomic_add_fetch(&a51_signal_irqs[cpu], 1, __ATOMIC_RELAXED);
++}
++
++uint64_t
++a51_cpu_irq_count(unsigned cpu, boolean_t timer)
++{
++    if (cpu >= 2) return 0;
++    return __atomic_load_n(timer ? &a51_timer_irqs[cpu] : &a51_signal_irqs[cpu], __ATOMIC_ACQUIRE);
++}
++
++bool
++a51_cpu_ipi_ready(unsigned cpu)
++{
++    if (cpu >= 2 || !a51_cpu_irq_count(cpu, FALSE)) return false;
++    return a51_cpu_signal_ready(cpu);
+ }
+ 
+ uint64_t
+ a51_irq_count(boolean_t timer)
+ {
+-	return timer ? a51_timer_irqs : a51_signal_irqs;
++    return a51_cpu_irq_count(0, timer) + a51_cpu_irq_count(1, timer);
+ }
+ 
+ void
+ pe_init_fiq(void)
+ {
+-	if (a51_gicd == 0) {
+-		DTEntry entry;
++    unsigned cpu = cpu_number();
++    if (cpu >= 2) panic("A51 GIC: unsupported CPU topology");
++    if (a51_gicd == 0 && cpu != 0)
++        panic("A51 GIC: CPU0 did not publish controller mappings");
++    if (a51_gicd == 0) {
++        DTEntry entry;
+ 		const void *prop;
+ 		unsigned size;
+ 		if (SecureDTLookupEntry(NULL, "/arm-io/gic", &entry) != kSuccess ||
+@@ -104,7 +139,14 @@
+ 			a51_gic_write(a51_gicd, 0x280 + bank * 4, UINT32_MAX);
+ 		}
+ 	}
+-	const uint32_t sources = (1U << A51_TIMER_INTID) | (1U << 1);
++    /* ITARGETSR0 is banked on GICv2 and reports this physical CPU's target
++     * bit. Firmware/SoC topology need not number these like MPIDR Aff0. */
++    unsigned target = *(volatile uint8_t *)(a51_gicd + 0x800);
++    unsigned other = __atomic_load_n(&a51_gic_targets[cpu ^ 1], __ATOMIC_ACQUIRE);
++    if (!a51_gic_valid_target(target, other))
++        panic("A51 GIC: invalid or duplicate hardware CPU target mask");
++    __atomic_store_n(&a51_gic_targets[cpu], target, __ATOMIC_RELEASE);
++    const uint32_t sources = (1U << A51_TIMER_INTID) | (1U << 1);
+ 	a51_gic_write(a51_gicd, 0x180, UINT32_MAX); /* banked PPI/SGI masks */
+ 	a51_gic_write(a51_gicd, 0x080,
+ 	    a51_gic_read(a51_gicd, 0x080) | sources); /* Group 1 */
+--- a/pexpert/pexpert/arm64/board_config.h
++++ b/pexpert/pexpert/arm64/board_config.h
+@@ -307,7 +307,7 @@
+ #ifdef ARM64_BOARD_CONFIG_A51
+ #include <pexpert/arm64/A51.h>
+ #define MAX_L2_CLINE                   7
+-#define MAX_CPUS                       1
++#define MAX_CPUS                       2
+ #define MAX_CPU_CLUSTERS               1
+ #define NO_XNU_PLATFORM_ERROR_HANDLER  1
+ #endif

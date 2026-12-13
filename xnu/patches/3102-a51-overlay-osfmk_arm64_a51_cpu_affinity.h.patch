@@ -1,0 +1,59 @@
+diff --git a/osfmk/arm64/a51_cpu_affinity.h b/osfmk/arm64/a51_cpu_affinity.h
+new file mode 100644
+--- /dev/null
++++ b/osfmk/arm64/a51_cpu_affinity.h
+@@ -0,0 +1,54 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++/* A51 (Exynos 9611) CPU identity map.
++ *
++ * Z exynos9611.dts (linie 2820-2905):
++ *   A53: reg = <0x0 0x0> .. <0x0 0x3>     -> MPIDR 0x000..0x003
++ *   A73: reg = <0x0 0x100> .. <0x0 0x103> -> MPIDR 0x100..0x103
++ * MIDR: Cortex-A53 part 0xD03, Cortex-A73 part 0xD09, implementer 0x41 (ARM).
++ * PSCI target ID = wartosc reg (bez M4 i bez przesuniec +250).
++ */
++#ifndef A51_CPU_AFFINITY_H
++#define A51_CPU_AFFINITY_H
++
++#define A51_A53_PART 0xd03
++#define A51_A73_PART 0xd09
++#define A51_M4_PART  0x003   /* zachowane tylko dla kompatybilnosci symboliczej; na A51 nieuzywane */
++
++#if !defined(ASSEMBLER) && !defined(__ASSEMBLER__)
++#include <stdint.h>
++
++static inline int a51_cpu_from_identity(uint64_t mpidr, uint64_t midr)
++{
++    /* Zachowana maska A51: dopuszczamy Aff1 jako numer rdzenia w dolnych 16 bitach. */
++    uint64_t hwid = mpidr & UINT64_C(0xff00ffffff);
++    if (hwid & ~UINT64_C(0xffff)) return -1;
++
++    unsigned implementer = (unsigned)((midr >> 24) & 255);
++    unsigned part = (unsigned)((midr >> 4) & 4095);
++    if (implementer != 0x41) return -1;   /* M4 (0x53) nie wystepuje na 9611 */
++
++    if (hwid >= UINT64_C(0x000) && hwid <= UINT64_C(0x003))
++        return part == A51_A53_PART ? (int)hwid : -1;
++    if (hwid >= UINT64_C(0x100) && hwid <= UINT64_C(0x103))
++        return part == A51_A73_PART ? 4 + (int)(hwid - 0x100) : -1;
++    return -1;
++}
++
++static inline int a51_cpu_firmware_id(unsigned cpu)
++{
++    /* Identyczne z MPIDR z DTS: 0..3 (A53), 0x100..0x103 (A73). */
++    if (cpu < 4) return (int)cpu;
++    if (cpu < 8) return (int)(0x100 + cpu - 4);
++    return -1;
++}
++
++static inline int a51_cpu_midr_matches(unsigned cpu, uint64_t midr)
++{
++    unsigned implementer = (unsigned)((midr >> 24) & 255);
++    unsigned part = (unsigned)((midr >> 4) & 4095);
++    if (cpu >= 8) return 0;
++    return implementer == 0x41 &&
++           part == (cpu < 4 ? A51_A53_PART : A51_A73_PART) ? 1 : 0;
++}
++#endif
++#endif

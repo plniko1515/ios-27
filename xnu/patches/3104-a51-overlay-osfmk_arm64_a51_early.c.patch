@@ -1,0 +1,217 @@
+diff --git a/osfmk/arm64/a51_early.c b/osfmk/arm64/a51_early.c
+new file mode 100644
+--- /dev/null
++++ b/osfmk/arm64/a51_early.c
+@@ -0,0 +1,212 @@
++/* SPDX-License-Identifier: BSD-2-Clause
++ * Allocation-free XNU-owned GOP text console, following the A5 port's early
++ * console lifecycle, with geometry from boot_args instead of board constants.
++ * The physical GOP alias is established in start.s. arm_vm_init supplies a
++ * reserved TTBR1 alias before removing TTBR0; the serial sink uses it thereafter.
++ */
++#include <arm64/a51_early.h>
++#include <arm64/a51_persistent_log.h>
++#if defined(A51)
++#include <kern/misc_protos.h>
++extern unsigned char iso_font[256 * 16];
++static volatile uint32_t *a51_fb;
++static uint64_t a51_fb_physical, a51_fb_length;
++static unsigned a51_width, a51_height, a51_stride, a51_scale;
++static unsigned a51_cols, a51_rows, a51_row, a51_col;
++static unsigned a51_gui;
++void a51_early_gui_present(void){__atomic_store_n(&a51_gui,1,__ATOMIC_RELEASE);}
++static unsigned a51_active, a51_panic_owner, a51_panic_floor;
++static unsigned a51_console_cpu(void)
++{
++    return (unsigned)(__builtin_arm_rsr64("MPIDR_EL1") & 0xffff) + 1;
++}
++extern void a51_smp_dump(void);
++
++static void
++a51_clear_row(unsigned row)
++{
++	for (unsigned y = row * 16 * a51_scale; y < (row + 1) * 16 * a51_scale; ++y) {
++		volatile uint32_t *line = a51_fb + (uint64_t)y * a51_stride / 4;
++		for (unsigned x = 0; x < a51_width; ++x) {
++			line[x] = 0xff000000;
++		}
++	}
++}
++
++static void
++a51_newline(void)
++{
++	a51_col = 0;
++	a51_row = a51_row + 1 < a51_rows ? a51_row + 1 : a51_panic_floor;
++	a51_clear_row(a51_row);
++	a51_clear_row(a51_row + 1 < a51_rows ? a51_row + 1 : a51_panic_floor);
++}
++
++void
++a51_early_putc(char c)
++{
++	unsigned owner = __atomic_load_n(&a51_panic_owner, __ATOMIC_ACQUIRE);
++	if (owner && owner != a51_console_cpu()) return;
++	a51_log_append(c);
++	if (!a51_active || (__atomic_load_n(&a51_gui,__ATOMIC_ACQUIRE) && !owner)) return;
++	if (c == '\r') { a51_col = 0; return; }
++	if (c == '\n') { a51_newline(); return; }
++	if (a51_col >= a51_cols) a51_newline();
++	const unsigned char *glyph = iso_font + (unsigned char)c * 16;
++	for (unsigned gy = 0; gy < 16; ++gy) {
++		for (unsigned sy = 0; sy < a51_scale; ++sy) {
++			volatile uint32_t *line = a51_fb +
++			    (uint64_t)(a51_row * 16 * a51_scale + gy * a51_scale + sy) * a51_stride / 4 +
++			    a51_col * 8 * a51_scale;
++			for (unsigned gx = 0; gx < 8; ++gx) {
++				uint32_t pixel = (glyph[gy] & (1U << gx)) ? 0xffffffff : 0xff000000;
++				for (unsigned sx = 0; sx < a51_scale; ++sx) line[gx * a51_scale + sx] = pixel;
++			}
++		}
++	}
++	++a51_col;
++}
++
++static void a51_string(const char *s) { while (*s) a51_early_putc(*s++); }
++
++/* Bounded callers only: no allocation or regular printf/log locks. */
++void
++a51_early_trace(const char *fmt, ...)
++{
++	if (!a51_active) return;
++	va_list args;
++	va_start(args, fmt);
++	_doprnt(fmt, &args, a51_early_putc, 16);
++	va_end(args);
++	__asm__ volatile("dsb sy" ::: "memory");
++}
++
++
++void
++a51_early_init(const boot_args *args)
++{
++	uint64_t physical = args->Video.v_baseAddr & ~3ULL;
++	uint64_t width = args->Video.v_width, height = args->Video.v_height;
++	uint64_t stride = args->Video.v_rowBytes;
++	if (!physical || width < 144 || height < 144 || width > 8192 || height > 8192 ||
++	    stride < width * 4 || (stride & 3) || stride > 65536 ||
++	    (args->Video.v_depth & 0xff) != 32 || stride * height > 32 * 1024 * 1024 ||
++	    physical > UINT64_MAX - stride * height ||
++	    (physical & 0x1fffff) + stride * height > 32 * 1024 * 1024 ||
++	    physical < A51_FB_RESERVED_BASE ||
++	    physical + stride * height > A51_FB_RESERVED_BASE + A51_FB_RESERVED_SIZE ||
++	    ((physical + stride * height + 0x1fffff) & ~0x1fffffULL) >
++	    A51_FB_RESERVED_BASE + A51_FB_RESERVED_SIZE) return;
++	a51_fb = (volatile uint32_t *)(uintptr_t)physical;
++	a51_fb_physical = physical; a51_fb_length = stride * height;
++	a51_width = (unsigned)width; a51_height = (unsigned)height; a51_stride = (unsigned)stride;
++	a51_scale = width >= 1200 ? 3 : (width >= 800 ? 2 : 1);
++	a51_cols = a51_width / (8 * a51_scale); a51_rows = a51_height / (16 * a51_scale);
++	/* Keep the first C line prominent in the upper half of the physical screen. */
++	a51_row = a51_rows > 12 ? 10 : 0; a51_col = 0; a51_active = 1;
++	a51_clear_row(a51_row);
++	a51_string("A51 XNU C ENTRY\n");
++	a51_early_trace("A51 RAM: arena=%llu MiB; bootstrap table pages=%u\n",
++	    (uint64_t)args->memSize / (1024 * 1024), A51_BOOTSTRAP_TABLE_PAGES);
++}
++
++void
++a51_early_mark(unsigned stage, const char *label)
++{
++	if (!a51_active) return;
++	a51_string("A51 XNU ");
++	if (stage >= 10) a51_early_putc((char)('0' + stage / 10));
++	a51_early_putc((char)('0' + stage % 10)); a51_string(": ");
++	a51_string(label); a51_early_putc('\n');
++	__asm__ volatile("dsb sy" ::: "memory");
++}
++
++static struct {
++    unsigned claimed, ready, cpu;
++    const char *message;
++    uint64_t pc, lr, esr, far;
++} a51_first_fault;
++void a51_early_fault(const char *message, uint64_t pc, uint64_t lr, uint64_t esr, uint64_t far)
++{
++    unsigned expected = 0;
++    if (!__atomic_compare_exchange_n(&a51_first_fault.claimed, &expected, 1, 0,
++            __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
++    a51_first_fault.cpu = a51_console_cpu() - 1;
++    a51_first_fault.message = message;
++    a51_first_fault.pc = pc; a51_first_fault.lr = lr;
++    a51_first_fault.esr = esr; a51_first_fault.far = far;
++    __atomic_store_n(&a51_first_fault.ready, 1, __ATOMIC_RELEASE);
++}
++
++/* Capture typed values before panic handling starts; no foreign varargs. */
++static struct {
++    unsigned claimed, ready, name_space;
++    int pid, signal, status;
++    uint64_t code;
++    char description[256];
++} a51_critical_exit;
++void a51_early_critical_exit(int pid,unsigned name_space,uint64_t code,int signal,int status,const char *description)
++{
++    unsigned expected=0;
++    if(!__atomic_compare_exchange_n(&a51_critical_exit.claimed,&expected,1,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))return;
++    a51_critical_exit.pid=pid;a51_critical_exit.name_space=name_space;a51_critical_exit.code=code;
++    a51_critical_exit.signal=signal;a51_critical_exit.status=status;
++    const char *source=description?description:"none";
++    unsigned n=0;while(n+1<sizeof(a51_critical_exit.description)&&source[n]){a51_critical_exit.description[n]=source[n];n++;}
++    a51_critical_exit.description[n]=0;
++    __atomic_store_n(&a51_critical_exit.ready,1,__ATOMIC_RELEASE);
++}
++void
++a51_early_panic(const char *fmt, va_list *args)
++{
++    (void)args;
++    if (!a51_active) return;
++    unsigned expected = 0, owner = a51_console_cpu();
++    if (!__atomic_compare_exchange_n(&a51_panic_owner, &expected, owner, 0,
++            __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
++    a51_row = a51_col = 0;
++    for (unsigned row = 0; row < a51_rows; ++row) a51_clear_row(row);
++    a51_early_trace("A51 FIRST PANIC: MPIDR=0x%x\n", owner - 1);
++    /* Record and render typed fault fields, without replaying foreign varargs.
++     * Native panic handling still prints its complete message below the band. */
++    if (__atomic_load_n(&a51_first_fault.ready, __ATOMIC_ACQUIRE)) {
++        a51_string(a51_first_fault.message); a51_early_putc('\n');
++        a51_early_trace("A51 FAULT: MPIDR=0x%x pc=0x%llx lr=0x%llx\n esr=0x%llx far=0x%llx\n",
++            a51_first_fault.cpu, a51_first_fault.pc, a51_first_fault.lr,
++            a51_first_fault.esr, a51_first_fault.far);
++    } else if(__atomic_load_n(&a51_critical_exit.ready,__ATOMIC_ACQUIRE)) {
++        a51_early_trace("A51 INIT EXIT: pid=%d ns=%u code=0x%llx signal=%d status=%d\n",
++            a51_critical_exit.pid,a51_critical_exit.name_space,a51_critical_exit.code,
++            a51_critical_exit.signal,a51_critical_exit.status);
++        a51_string("A51 INIT REASON: ");a51_string(a51_critical_exit.description);a51_early_putc('\n');
++    } else {
++        a51_string("A51 PANIC FORMAT: ");
++        for (unsigned i = 0; i < 160 && fmt[i] && fmt[i] != '\n'; ++i)
++            a51_early_putc(fmt[i]);
++        a51_early_putc('\n');
++    }
++    if(!__atomic_load_n(&a51_critical_exit.ready,__ATOMIC_ACQUIRE))a51_smp_dump();
++    a51_panic_floor = a51_row + 2 < a51_rows / 2 ? a51_row + 2 : a51_rows / 2;
++    a51_row = a51_panic_floor; a51_col = 0;
++    __asm__ volatile("dsb sy" ::: "memory");
++}
++
++void a51_early_relocate(uint64_t base)
++{
++	if (!a51_active) return;
++	a51_fb = (volatile uint32_t *)(uintptr_t)base;
++	a51_early_mark(11, "kernel framebuffer alias live");
++}
++int a51_early_range(uint64_t *physical, uint64_t *length)
++{
++	if (!a51_active) return 0;
++	*physical = a51_fb_physical; *length = a51_fb_length; return 1;
++}
++/* Used after VM bootstrap to attach controls to the existing mapping. */
++uint64_t a51_early_virtual(void)
++{
++	return a51_active ? (uint64_t)(uintptr_t)a51_fb : 0;
++}
++
++int a51_early_available(void) { return a51_active != 0; }
++#endif

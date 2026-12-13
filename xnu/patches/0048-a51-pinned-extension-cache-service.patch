@@ -1,0 +1,30 @@
+--- a/iokit/conf/files
++++ b/iokit/conf/files
+@@ -181,3 +181,5 @@
+ 
+ iokit/Kernel/arm/A51Input.cpp optional iokitcpp a51
+ iokit/Kernel/arm/A51SecTsParser.c optional a51
++
++iokit/Kernel/arm/A51AMFI.cpp optional iokitcpp a51
+--- a/iokit/conf/Makefile.template
++++ b/iokit/conf/Makefile.template
+@@ -259,3 +259,5 @@
+ 
+ # CPU callbacks can run with IRQs/preemption disabled; never borrow SIMD.
+ A51CPU.cpo_CFLAGS_ADD += -mgeneral-regs-only
++
++A51AMFI.cpo_CFLAGS_ADD += -mgeneral-regs-only
+--- a/iokit/KernelConfigTables.cpp
++++ b/iokit/KernelConfigTables.cpp
+@@ -79,6 +79,11 @@
+     "     'IOMatchCategory' = IOWatchdog;"
+     "   },"
+     "   {'IOClass'=A51Input;'IOProviderClass'=IOResources;'IOMatchCategory'=A51Input;},"
++    "   {"
++    "     'IOClass' = AppleMobileFileIntegrity;"
++    "     'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = AppleMobileFileIntegrity;"
++    "   },"
+ #endif
+     "   {"
+     "     'IOClass'         = IOPanicPlatform;"

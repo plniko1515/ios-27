@@ -1,0 +1,45 @@
+--- a/bsd/conf/files
++++ b/bsd/conf/files
+@@ -675,3 +675,5 @@
+ 
+ bsd/kern/a51_amfi.c optional a51
+ bsd/kern/a51_amfi_metadata.c optional a51
++
++bsd/dev/a51_ufs_aux.c optional a51
+--- a/bsd/conf/Makefile.template
++++ b/bsd/conf/Makefile.template
+@@ -663,3 +663,5 @@
+ 
+ a51_amfi.o_CFLAGS_ADD += -mgeneral-regs-only
+ a51_amfi_metadata.o_CFLAGS_ADD += -mgeneral-regs-only
++
++a51_ufs_aux.o_CFLAGS_ADD += -mgeneral-regs-only
+--- a/osfmk/conf/files.arm64
++++ b/osfmk/conf/files.arm64
+@@ -132,3 +132,6 @@
+ osfmk/kern/memory_error_logging.c	standard
+ 
+ osfmk/arm64/a51_early.c optional a51
++
++osfmk/arm64/a51_log_core.c optional a51
++osfmk/arm64/a51_persistent_log.c optional a51
+--- a/osfmk/conf/Makefile.template
++++ b/osfmk/conf/Makefile.template
+@@ -522,3 +522,6 @@
+ $(foreach o,a51_arm64e_compat.o a51_compat.o a51_pacga_qarma5.o,$(eval $(o)_CFLAGS_ADD += -mgeneral-regs-only))
+ a51_arm64e_compat.o_CFLAGS_ADD += -DVM_UNSAFE_TYPES
+ a51_compat.o_CFLAGS_ADD += -DA51_COMPAT_USE_ASM
++
++a51_log_core.o_CFLAGS_ADD += -mgeneral-regs-only
++a51_persistent_log.o_CFLAGS_ADD += -mgeneral-regs-only
+--- a/osfmk/arm64/Makefile
++++ b/osfmk/arm64/Makefile
+@@ -48,6 +48,8 @@
+ EXPORT_MD_LIST = \
+ 	a51_arm64e_compat.h \
+ 	a51_early.h \
++	a51_log_core.h \
++	a51_persistent_log.h \
+ 	cpc_arm64.h \
+ 	hv_hvc.h \
+ 	lowglobals.h \

@@ -1,0 +1,20 @@
+diff --git a/osfmk/arm64/a51_mach_filter.h b/osfmk/arm64/a51_mach_filter.h
+new file mode 100644
+--- /dev/null
++++ b/osfmk/arm64/a51_mach_filter.h
+@@ -0,0 +1,15 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++#ifndef A51_MACH_FILTER_API_H
++#define A51_MACH_FILTER_API_H
++#include <stdint.h>
++#include <mach/kern_return.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* Called only outside port locks, before native ipc_port_alloc takes ownership.
++ * Inactive A51 provider is a native pass-through with a NULL output label. */
++kern_return_t a51_mach_filter_anonymous_connection(uint32_t flags,uint32_t parent,void **out);
++#ifdef __cplusplus
++}
++#endif
++#endif

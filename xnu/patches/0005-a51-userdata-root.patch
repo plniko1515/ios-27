@@ -1,0 +1,30 @@
+--- a/iokit/bsddev/IOKitBSDInit.cpp
++++ b/iokit/bsddev/IOKitBSDInit.cpp
+@@ -803,21 +803,22 @@
+ //
+ 
+ #if defined(ARM64_BOARD_CONFIG_A51)
+-	if (!strcmp(rdBootVar, "a51-system") ||
++	if (!strcmp(rdBootVar, "a51-system") || !strcmp(rdBootVar, "a51-userdata") ||
+ 	    !strncmp(rdBootVar, "a51ufs0p", sizeof("a51ufs0p") - 1)) {
+ 		dev_t nativeRoot;
+ 		int error = a51_ufs_root_device(&nativeRoot);
+-		if (error) panic("A51 UFS: requested HFS SYSTEM root unavailable: %d", error);
++		if (error) panic("A51 UFS: requested HFS root unavailable: %d", error);
+ 		char nativeName[32];
+ 		snprintf(nativeName, sizeof(nativeName), "a51ufs0p%u", minor(nativeRoot));
+-		if (strcmp(rdBootVar, "a51-system") && strcmp(rdBootVar, nativeName)) {
+-			panic("A51 UFS: rd names a device other than validated SYSTEM");
++		if (strcmp(rdBootVar, "a51-system") && strcmp(rdBootVar, "a51-userdata") &&
++		    strcmp(rdBootVar, nativeName)) {
++			panic("A51 UFS: rd names a device other than the selected validated root");
+ 		}
+ 		OSSafeReleaseNULL(matching);
+ 		strlcpy(rootName, nativeName, rootNameSize);
+ 		*root = nativeRoot;
+ 		*oflags = 0;
+-		IOLog("BSD root: %s, major %d, minor %d (native HFS SYSTEM)\n",
++		IOLog("BSD root: %s, major %d, minor %d (native HFS root)\n",
+ 		    rootName, major(*root), minor(*root));
+ 		goto iofrootx;
+ 	}

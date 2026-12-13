@@ -1,0 +1,42 @@
+--- a/iokit/conf/files
++++ b/iokit/conf/files
+@@ -171,3 +171,10 @@
+ iokit/Kernel/arm/a51_aks_core.c optional a51
+ 
+ iokit/Kernel/arm/A51Watchdog.cpp optional iokitcpp a51
++
++iokit/Kernel/arm/A51Surface.cpp optional iokitcpp a51
++iokit/Kernel/arm/A51Framebuffer.cpp optional iokitcpp a51
++iokit/Kernel/arm/hid/A51HID.cpp optional iokitcpp a51
++iokit/Kernel/arm/hid/IOHIDEvent.cpp optional iokitcpp a51
++iokit/Kernel/arm/hid/IOHIDEventServiceQueue.cpp optional iokitcpp a51
++iokit/Kernel/arm/hid/IOHIDEventServiceUserClient.cpp optional iokitcpp a51
+--- a/iokit/KernelConfigTables.cpp
++++ b/iokit/KernelConfigTables.cpp
+@@ -54,6 +54,26 @@
+     "     'IOMatchCategory' = AppleKeyStore;"
+     "   },"
+     "   {"
++    "     'IOClass' = IOCoreSurfaceRoot;"
++    "     'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = IOCoreSurfaceRoot;"
++    "   },"
++    "   {"
++    "     'IOClass' = AppleCLCD;"
++    "     'IOProviderClass' = IOPlatformDevice;"
++    "     'IONameMatch' = 'samsung,a51-display';"
++    "   },"
++    "   {"
++    "     'IOClass' = A51HIDButtons;"
++    "     'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = A51HIDButtons;"
++    "   },"
++    "   {"
++    "     'IOClass' = A51HIDTouch;"
++    "     'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = A51HIDTouch;"
++    "   },"
++    "   {"
+     "     'IOClass' = IOWatchdog;"
+     "     'IOProviderClass' = IOResources;"
+     "     'IOMatchCategory' = IOWatchdog;"

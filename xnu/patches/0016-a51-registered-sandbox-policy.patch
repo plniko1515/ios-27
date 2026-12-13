@@ -1,0 +1,20 @@
+--- a/bsd/conf/files
++++ b/bsd/conf/files
+@@ -671,3 +671,4 @@
+ bsd/a51_hfs/upstream/core/rangelist.c	optional a51
+ bsd/a51_hfs/a51_hfs_iokit.c	optional a51
+ bsd/kern/a51_root_policy.c	optional a51
++bsd/kern/a51_sandbox.c	optional a51
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -579,6 +579,10 @@
+ 	 * Initialize the MAC Framework
+ 	 */
+ 	mac_policy_initbsd();
++#if defined(ARM64_BOARD_CONFIG_A51)
++	extern void a51_sandbox_register(void);
++	a51_sandbox_register();
++#endif
+ 
+ #if defined (__i386__) || defined (__x86_64__)
+ 	/*

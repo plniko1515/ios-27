@@ -1,0 +1,22 @@
+diff --git a/bsd/kern/a51_pacga_siphash.c b/bsd/kern/a51_pacga_siphash.c
+new file mode 100644
+--- /dev/null
++++ b/bsd/kern/a51_pacga_siphash.c
+@@ -0,0 +1,17 @@
++/* SPDX-License-Identifier: BSD-2-Clause
++ * Narrow Mach/BSD bridge using pinned XNU's existing SipHash implementation.
++ * This is the opt-in A51 development PACGA result ABI, not QARMA emulation.
++ */
++#include <stdint.h>
++#include <net/siphash.h>
++
++uint64_t
++a51_pacga_siphash(uint64_t a, uint64_t b, const uint64_t key[2])
++{
++    SIPHASH_CTX ctx;
++    /* A51 is little endian: LE64(a) || LE64(b). SipHash_End wipes the
++     * temporary keyed context. Preserve PACGA's zero low32 result shape. */
++    const uint64_t message[2] = {a, b};
++    return SipHashX(&ctx, 2, 4, (const uint8_t *)key,
++        message, sizeof(message)) & UINT64_C(0xffffffff00000000);
++}

@@ -1,0 +1,21 @@
+diff --git a/iokit/Kernel/arm/a51_cpu_topology.h b/iokit/Kernel/arm/a51_cpu_topology.h
+new file mode 100644
+--- /dev/null
++++ b/iokit/Kernel/arm/a51_cpu_topology.h
+@@ -0,0 +1,16 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++/* A51 (Exynos 9611): 4x Cortex-A53 (little, cluster 0) +
++ * 4x Cortex-A73 (big, cluster 1). No M4 cluster.
++ *
++ * Funkcje zachowuja nazwy a51_* zeby nie zmieniac wywolan w patches/SMP,
++ * ale maska klastra i typy sa teraz A51. A51CPU.cpp wymaga rownoleglej
++ * zmiany masek 0x0f/0x30/0xc0 -> 0x0f/0xf0 oraz nazw CPU.
++ */
++#ifndef A51_CPU_TOPOLOGY_H
++#define A51_CPU_TOPOLOGY_H
++
++static inline unsigned a51_cpu_cluster(unsigned cpu) { return cpu < 4 ? 0 : 1; }
++static inline unsigned a51_cpu_cluster_core(unsigned cpu) { return cpu < 4 ? cpu : cpu - 4; }
++/* 'E' = A53 (little), 'P' = A73 (big) — zgodnie z oczekiwaniami Edge QoS. */
++static inline unsigned a51_cpu_cluster_type(unsigned cpu) { return cpu < 4 ? 'E' : 'P'; }
++#endif

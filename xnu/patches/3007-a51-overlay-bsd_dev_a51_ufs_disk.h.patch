@@ -1,0 +1,20 @@
+diff --git a/bsd/dev/a51_ufs_disk.h b/bsd/dev/a51_ufs_disk.h
+new file mode 100644
+--- /dev/null
++++ b/bsd/dev/a51_ufs_disk.h
+@@ -0,0 +1,15 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef A51_UFS_DISK_H
++#define A51_UFS_DISK_H
++#include <sys/types.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* Called once after BSD pseudo devices and before root discovery. */
++void a51_ufs_disk_init(void);
++/* Only the selected unique HFS SYSTEM/USERDATA node can become a native root. */
++int a51_ufs_root_device(dev_t *dev);
++#ifdef __cplusplus
++}
++#endif
++#endif

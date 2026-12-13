@@ -1,0 +1,14 @@
+diff --git a/bsd/kern/a51_native_cache.h b/bsd/kern/a51_native_cache.h
+new file mode 100644
+--- /dev/null
++++ b/bsd/kern/a51_native_cache.h
+@@ -0,0 +1,9 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++#ifndef A51_NATIVE_CACHE_H
++#define A51_NATIVE_CACHE_H
++#include <stdint.h>
++#include "CacheCore.h"
++void a51_native_cache_storage(const struct a51_io*,const uint8_t[12]);
++void a51_native_cache_before_init(void);
++void a51_native_cache_observe(uint64_t,uint32_t);
++#endif

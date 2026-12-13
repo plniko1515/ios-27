@@ -1,0 +1,67 @@
+diff --git a/iokit/Kernel/arm/A51PlatformExpert.cpp b/iokit/Kernel/arm/A51PlatformExpert.cpp
+new file mode 100644
+--- /dev/null
++++ b/iokit/Kernel/arm/A51PlatformExpert.cpp
+@@ -0,0 +1,62 @@
++/* SPDX-License-Identifier: BSD-2-Clause
++ * Minimal non-Apple device-tree platform for the Exynos 9820 first boot.
++ */
++#include <pexpert/arm64/board_config.h>
++#if defined(A51)
++#include <IOKit/IOPlatformExpert.h>
++#include <IOKit/IODeviceTreeSupport.h>
++#include <IOKit/IOLib.h>
++#include <libkern/c++/OSData.h>
++#include <pexpert/pexpert.h>
++
++class A51PlatformExpert : public IODTPlatformExpert {
++	OSDeclareDefaultStructors(A51PlatformExpert);
++public:
++	bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
++	void processTopLevel(IORegistryEntry *root) APPLE_KEXT_OVERRIDE;
++	const char *deleteList(void) APPLE_KEXT_OVERRIDE;
++	const char *excludeList(void) APPLE_KEXT_OVERRIDE;
++};
++OSDefineMetaClassAndStructors(A51PlatformExpert, IODTPlatformExpert);
++
++bool
++A51PlatformExpert::start(IOService *provider)
++{
++	IOLog("A51: starting device-tree platform expert\n");
++	if (!IODTPlatformExpert::start(provider)) {
++		return false;
++	}
++    IORegistryEntry *chosen=IORegistryEntry::fromPath("/chosen",gIODTPlane);
++    OSData *wifi=chosen?OSDynamicCast(OSData,chosen->getProperty("mac-address-wifi0")):nullptr;
++    IOLog("A51: WiFi MAC metadata %s (address redacted)\n",wifi&&wifi->getLength()==6?"present, 6 bytes":"absent");
++    if(chosen)chosen->release();
++    uint32_t sleepDisabled=0;
++    if(PE_get_default("sleep-disabled",&sleepDisabled,sizeof(sleepDisabled)) && sleepDisabled)
++        IOLog("A51 PM: system sleep disabled until CPU suspend/resume support is available\n");
++	registerService();
++	IOLog("A51: platform expert registered; software product iPhone17,2, Samsung A51 hardware\n");
++	return true;
++}
++
++const char *A51PlatformExpert::deleteList(void) { return "()"; }
++const char *A51PlatformExpert::excludeList(void)
++{
++	return "('chosen', 'defaults', 'cpus', 'options')";
++}
++
++void
++A51PlatformExpert::processTopLevel(IORegistryEntry *root)
++{
++	/* There is no Apple NVRAM /options service.  Publish the real boot CPU
++	 * without fabricating a firmware NVRAM device. */
++	IORegistryEntry *cpus = root->childFromPath("cpus", gIODTPlane);
++	if (cpus != nullptr) {
++		createNubs(this, IODTFindMatchingEntries(cpus, kIODTExclusive, nullptr));
++		cpus->release();
++	}
++	createNubs(this, IODTFindMatchingEntries(root, kIODTExclusive, excludeList()));
++    IORegistryEntry *armio=root->childFromPath("arm-io",gIODTPlane);
++    if(armio){createNubs(this,IODTFindMatchingEntries(armio,kIODTExclusive,"('gic')"));armio->release();}
++
++}
++#endif

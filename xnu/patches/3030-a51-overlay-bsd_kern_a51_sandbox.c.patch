@@ -1,0 +1,152 @@
+diff --git a/bsd/kern/a51_sandbox.c b/bsd/kern/a51_sandbox.c
+new file mode 100644
+--- /dev/null
++++ b/bsd/kern/a51_sandbox.c
+@@ -0,0 +1,147 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++/* Built-in development policy for the explicitly unsigned A51 port.
++ * This registers the name queried by libsystem_sandbox; it does not implement
++ * production profile enforcement or container paths. Private development
++ * extension capabilities have separate bounded lifetime bookkeeping. */
++#if defined(ARM64_BOARD_CONFIG_A51) && CONFIG_MACF
++#include <sys/types.h>
++#include <sys/systm.h>
++#include <sys/errno.h>
++#include <sys/kauth.h>
++#include <sys/proc.h>
++#include <sys/proc_private.h>
++#include <sys/random.h>
++#include <kern/locks.h>
++#include <sys/priv.h>
++#include <sys/codesign.h>
++#include <security/mac_policy.h>
++#include <os/atomic_private.h>
++#include <os/refcnt.h>
++#include <kern/kalloc.h>
++#include <kern/mach_filter.h>
++#include <arm64/a51_arm64e_compat.h>
++#include <arm64/a51_diag.h>
++
++void a51_sandbox_register(void);
++
++static _Atomic uint64_t a51_sandbox_seen[2];
++static _Atomic uint32_t a51_sandbox_other_seen;
++static _Atomic uint64_t a51_sandbox_priv_seen;
++static _Atomic uint32_t a51_sandbox_other_priv_seen;
++static bool a51_sandbox_registered; /* only written by the BSD init thread */
++static mac_policy_handle_t a51_sandbox_handle;
++
++static bool
++a51_sandbox_development_enabled(void)
++{
++    return a51_arm64e_compat_enabled() && !cs_process_global_enforcement();
++}
++
++#include "a51_sandbox_extensions.h"
++#include "a51_mach_filter.h"
++
++/* At most129 operation and65 privilege lines per boot, regardless of callers.
++ * Only numeric API identifiers are logged; no task names, IDs or user data. */
++static void
++a51_sandbox_log_operation(int operation)
++{
++    if (operation >= 0 && operation < 128) {
++        unsigned index = (unsigned)operation / 64u;
++        uint64_t bit = UINT64_C(1) << ((unsigned)operation % 64u);
++        if (!(os_atomic_or_orig(&a51_sandbox_seen[index], bit, relaxed) & bit)) {
++            printf("A51 Sandbox: operation %d\n", operation);
++        }
++    } else if (!os_atomic_xchg(&a51_sandbox_other_seen, 1u, relaxed)) {
++        printf("A51 Sandbox: unrecognized operation range\n");
++    }
++}
++
++/* Verified iOS26 op0x43 is two pointers to64-bit outputs. Keep the successful
++ * zero-output contract, rather than the older A5 ENOENT behavior for this op.
++ * A later copyout failure may follow an already completed earlier copyout,
++ * matching normal copyio semantics; no fabricated nonzero outputs are used. */
++static int
++a51_sandbox_container_expected(user_addr_t argument)
++{
++    struct { user64_addr_t expected; user64_addr_t restricted; } outputs;
++    const uint64_t none = 0;
++    int error = copyin(argument, &outputs, sizeof(outputs));
++    if (error) return error;
++    if (outputs.expected) {
++        error = copyout(&none, outputs.expected, sizeof(none));
++        if (error) return error;
++    }
++    if (outputs.restricted) {
++        error = copyout(&none, outputs.restricted, sizeof(none));
++    }
++    return error;
++}
++
++static int
++a51_sandbox_syscall(struct proc *process, int operation, user_addr_t argument)
++{
++    /* Also gate callbacks, so an enforcement transition cannot leave this
++     * provider permissive after its boot-time registration decision. */
++    if (!a51_sandbox_development_enabled() || !proc_is64bit(process)) {
++        return ENOPOLICY;
++    }
++    a51_sandbox_log_operation(operation);
++    switch (operation) {
++    case 4: /* container-path query: no fabricated path */
++        return ENOENT;
++    case 5: case 6: case 7: case 0x50:
++        return a51_extension_syscall(process, operation, argument);
++    case 0x43:
++        return a51_sandbox_container_expected(argument);
++    default:
++        /* Explicit unconfined development behavior, matching the A5 port. */
++        return 0;
++    }
++}
++
++static int
++a51_sandbox_priv_grant(kauth_cred_t credential __unused, int privilege)
++{
++    if (!a51_sandbox_development_enabled()) return EPERM;
++    if (privilege >= 1000 && privilege < 1064) {
++        uint64_t bit = UINT64_C(1) << ((unsigned)privilege - 1000u);
++        if (!(os_atomic_or_orig(&a51_sandbox_priv_seen, bit, relaxed) & bit)) {
++            printf("A51 Sandbox: privilege %d %s\n", privilege,
++                privilege == PRIV_WORK_INTERVAL ? "granted" : "not granted");
++        }
++    } else if (!os_atomic_xchg(&a51_sandbox_other_priv_seen, 1u, relaxed)) {
++        printf("A51 Sandbox: other privilege not granted\n");
++    }
++    return privilege == PRIV_WORK_INTERVAL ? 0 : EPERM;
++}
++
++static const struct mac_policy_ops a51_sandbox_ops = {
++    .mpo_policy_syscall = a51_sandbox_syscall,
++    .mpo_priv_grant = a51_sandbox_priv_grant,
++    .mpo_proc_notify_exit = a51_extension_process_exit,
++};
++
++static struct mac_policy_conf a51_sandbox_conf = {
++    .mpc_name = "Sandbox",
++    .mpc_fullname = "A51 unsigned development Sandbox policy",
++    .mpc_ops = &a51_sandbox_ops,
++};
++
++/* Invoked by mac_policy_init(), before machine_lockdown and userspace exec.
++ * No NOTLATE/UNLOADOK flag: it is a permanent built-in development provider.
++ * A real preexisting Sandbox policy wins through mac_policy_register EEXIST. */
++void
++a51_sandbox_register(void)
++{
++    if (!a51_sandbox_development_enabled() || a51_sandbox_registered) return;
++    int error = mac_policy_register(&a51_sandbox_conf, &a51_sandbox_handle, NULL);
++    if (!error) {
++        a51_sandbox_registered = true;
++        kern_return_t filter_error = a51_mach_filter_register();
++        printf("A51 Sandbox: Mach filter v1 provider %s (%d)\n",
++            filter_error ? "not registered" : "registered", filter_error);
++    }
++    printf("A51 Sandbox: development provider %s (%d)\n",
++        error ? "not registered" : "registered", error);
++}
++#endif /* ARM64_BOARD_CONFIG_A51 && CONFIG_MACF */

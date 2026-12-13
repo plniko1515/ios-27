@@ -1,0 +1,19 @@
+diff --git a/pexpert/pexpert/arm64/a51_ram.h b/pexpert/pexpert/arm64/a51_ram.h
+new file mode 100644
+--- /dev/null
++++ b/pexpert/pexpert/arm64/a51_ram.h
+@@ -0,0 +1,14 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++#ifndef A51_RAM_H
++#define A51_RAM_H
++#include <pexpert/arm64/a51_ram_ranges.h>
++extern struct a51_ram_range a51_owned_ram[A51_RAM_MAX_RANGES];
++extern unsigned a51_owned_ram_count;
++extern unsigned long long a51_owned_ram_bytes;
++static inline int a51_managed_pa(unsigned long long pa)
++{return a51_ram_contains_range(a51_owned_ram,a51_owned_ram_count,pa,1);}
++static inline unsigned a51_managed_index(unsigned long long pa)
++{return a51_ram_pai(a51_owned_ram,a51_owned_ram_count,pa);}
++static inline unsigned long long a51_managed_pa_for_index(unsigned idx)
++{return a51_ram_pa(a51_owned_ram,a51_owned_ram_count,idx);}
++#endif

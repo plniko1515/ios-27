@@ -1,0 +1,54 @@
+diff --git a/osfmk/arm64/a51_log_core.h b/osfmk/arm64/a51_log_core.h
+new file mode 100644
+--- /dev/null
++++ b/osfmk/arm64/a51_log_core.h
+@@ -0,0 +1,49 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++#ifndef A51_LOG_CORE_H
++#define A51_LOG_CORE_H
++#include <stddef.h>
++#include <stdint.h>
++#ifndef A51_LOG_TEXT_CAPACITY
++#define A51_LOG_TEXT_CAPACITY (4u*1024u*1024u)
++#endif
++#define A51_LOG_PAGE_BYTES 4096u
++#define A51_LOG_REGION_BYTES (16u*1024u*1024u)
++#define A51_LOG_DATA_OFFSET (2u*A51_LOG_PAGE_BYTES)
++#define A51_LOG_RECORD_COUNT ((A51_LOG_REGION_BYTES-A51_LOG_DATA_OFFSET)/A51_LOG_PAGE_BYTES)
++#define A51_LOG_RECORD_SPAN 3584u
++#define A51_LOG_BITMAP_BYTES 448u
++#define A51_LOG_SEQUENCE_LIMIT UINT64_C(0x00ffffffffffffff)
++/* 4 MiB of retained text occupies 32 MiB of atomic sequence-tagged storage. */
++struct a51_log_ring {
++    uint64_t next;
++    uint64_t dropped;
++    uint64_t slots[A51_LOG_TEXT_CAPACITY];
++};
++struct a51_log_sink {
++    int (*read)(void*,uint64_t,void*,size_t);
++    int (*write)(void*,uint64_t,const void*,size_t);
++    int (*sync)(void*);
++    void *context;
++    uint64_t region_bytes;
++};
++struct a51_log_writer {
++    struct a51_log_sink sink;
++    uint64_t epoch,cursor,record_index,overwritten;
++    uint8_t page[A51_LOG_PAGE_BYTES];
++    uint8_t active;
++};
++enum {A51_LOG_BAD_ARGUMENT=-1,A51_LOG_INVALID_HEADER=-2,A51_LOG_EXHAUSTED=-3};
++void a51_log_ring_append(struct a51_log_ring*,uint8_t);
++void a51_log_ring_append_bytes(struct a51_log_ring*,const void*,size_t);
++/* Pure bounded publication operation exposed to test delayed writer ordering. */
++int a51_log_ring_publish(struct a51_log_ring*,uint64_t zero_based_sequence,uint8_t);
++uint64_t a51_log_ring_end(const struct a51_log_ring*);
++uint64_t a51_log_ring_drops(const struct a51_log_ring*);
++int a51_log_ring_read(const struct a51_log_ring*,uint64_t,uint8_t*);
++uint32_t a51_log_page_crc(const uint8_t page[A51_LOG_PAGE_BYTES]);
++void a51_log_make_header(uint8_t page[A51_LOG_PAGE_BYTES],uint64_t epoch);
++int a51_log_parse_header(const uint8_t page[A51_LOG_PAGE_BYTES],uint64_t*epoch);
++int a51_log_writer_open(struct a51_log_writer*,const struct a51_log_sink*);
++/* Single worker only. Cursor/index commit only after the entire batch syncs. */
++int a51_log_writer_drain(struct a51_log_writer*,const struct a51_log_ring*,unsigned max_records);
++#endif

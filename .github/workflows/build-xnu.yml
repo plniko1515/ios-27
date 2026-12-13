@@ -1,0 +1,68 @@
+# Szkielet CI na darmowym macOS runnerze.
+# UWAGA: XNU WYMAGA Apple KDK + SDK — zwykły runner GitHub tych nie ma.
+# Przed uruchomieniem joba `build-xnu` trzeba dostarczyć KDK (secret/artifact)
+# albo użyć własnego Maca z Xcode 27.1 i KDK 26.5 (build 25F71).
+name: a51-xnu-build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  host-checks:
+    # To działa bez KDK: sprawdza składnię i stałe konfiguracyjne.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Sprawdź mapę sprzętu i config
+        run: |
+          python -m py_compile tools/port_b2l_to_a51.py
+          grep -q 'A51_GICD_PA 0x12301000' config/a51_board.h
+          grep -q 'A51_COUNTER_HZ 26000000' config/a51_board.h
+      - name: Pokaż status (nie udawaj, że to build)
+        run: cat STATUS.md 2>/dev/null || true
+
+  build-xnu:
+    # Wymaga KDK — domyślnie WYŁĄCZONY. Włącz po dostarczeniu KDK.
+    if: ${{ github.event_name == 'workflow_dispatch' && vars.ENABLE_KDK_BUILD == 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Środowisko
+        run: |
+          xcode-select -p
+          sw_vers
+      - name: Pobierz KDK (wymaga sekretu KDK_URL)
+        env:
+          KDK_URL: ${{ secrets.KDK_URL }}
+        run: |
+          if [ -z "$KDK_URL" ]; then
+            echo "BRAK KDK_URL — Apple KDK jest wymagany do buildu XNU." >&2
+            exit 1
+          fi
+          curl -L -o kdk.pkg "$KDK_URL"
+          sudo installer -pkg kdk.pkg -target /
+      - name: Pobierz XNU (pin z beyond2lte-ios)
+        run: |
+          git clone --filter=blob:none https://github.com/apple-oss-distributions/xnu.git xnu
+          git -C xnu checkout ac9718fb1af618d5ce8678d0dc6e8a58f252216f
+      - name: Przygotuj drzewo A51
+        run: |
+          python3 tools/port_b2l_to_a51.py --source ../a51-ios-port --out work/a51-xnu --apply
+      - name: Zbuduj kernel
+        run: |
+          echo "WYMAGANE: KDKROOT, B2L_DEPSROOT, SDKVERSION=26.5"
+          echo "build-kernel.sh z beyond2lte-ios musi zostać wywołany z TARGET_CONFIGS='DEVELOPMENT ARM64 A51'"
+          echo "Ten krok jest celowo niekompletny — trzeba najpierw ukończyć WP1 i WP2 (docs/PORT_PLAN.md)."
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a51-build-logs
+          path: work/a51-xnu/port-report.json
+          if-no-files-found: ignore

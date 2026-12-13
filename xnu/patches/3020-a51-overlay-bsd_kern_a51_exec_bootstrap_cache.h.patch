@@ -1,0 +1,31 @@
+diff --git a/bsd/kern/a51_exec_bootstrap_cache.h b/bsd/kern/a51_exec_bootstrap_cache.h
+new file mode 100644
+--- /dev/null
++++ b/bsd/kern/a51_exec_bootstrap_cache.h
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: BSD-2-Clause
++ * Select the verified derived launch cache for the native cache loader only.
++ * Existing cache files, service entries and signature policy stay intact.
++ */
++#ifndef A51_EXEC_BOOTSTRAP_CACHE_H
++#define A51_EXEC_BOOTSTRAP_CACHE_H
++extern int a51_apps_cache_is_ready(void);
++static int a51_exec_bootstrap_cache(struct image_params *imgp,int pointer_size)
++{
++    int enabled=0;
++    if(pointer_size!=8||imgp->ip_argc!=1||
++       !PE_parse_boot_argn("a51_userspace_bootstrap",&enabled,sizeof(enabled))||enabled!=1||
++       !a51_apps_cache_is_ready())return 0;
++    const char *path=imgp->ip_strings+strlen(EXECUTABLE_KEY);
++    if(strcmp(path,"/usr/libexec/launchd_cache_loader"))return 0;
++    static const char cache[]="/private/var/db/a51-launchd-bootstrap-v3.plist";
++    static const char signature[]="/System/Library/xpc/launchd.plist.sig";
++    size_t bytes=sizeof(cache)+sizeof(signature);
++    if(imgp->ip_argspace<(int)(bytes+5*pointer_size)||imgp->ip_strspace<(int)bytes)return E2BIG;
++    int error=exec_add_user_string(imgp,CAST_USER_ADDR_T(cache),UIO_SYSSPACE,TRUE);if(error)return error;
++    error=exec_add_user_string(imgp,CAST_USER_ADDR_T(signature),UIO_SYSSPACE,TRUE);if(error)return error;
++    imgp->ip_argspace-=2*pointer_size;imgp->ip_argc+=2;
++    a51_early_trace("A51 APPS: native launch cache loader selected verified bootstrap cache\n");
++    return 0;
++}
++#endif

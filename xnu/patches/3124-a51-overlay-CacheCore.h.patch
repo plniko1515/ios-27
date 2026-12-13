@@ -1,0 +1,45 @@
+diff --git a/bsd/kern/CacheCore.h b/bsd/kern/CacheCore.h
+new file mode 100644
+--- /dev/null
++++ b/bsd/kern/CacheCore.h
+@@ -0,0 +1,40 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
++#ifndef A51_CACHE_CORE_H
++#define A51_CACHE_CORE_H
++#ifdef A51_UEFI_BUILD
++#include <Uefi.h>
++#include <Library/BaseMemoryLib.h>
++#include <Library/BaseLib.h>
++typedef UINT8 uint8_t;typedef UINT16 uint16_t;typedef UINT32 uint32_t;typedef UINT64 uint64_t;typedef UINTN size_t;
++#define memcpy(d,s,n) CopyMem((d),(s),(n))
++#define memset(d,v,n) SetMem((d),(n),(v))
++#define memcmp(a,b,n) CompareMem((a),(b),(n))
++#define strcmp(a,b) AsciiStrCmp((a),(b))
++#elif defined(KERNEL)
++#include <stdint.h>
++#include <stddef.h>
++#include <libkern/libkern.h>
++#else
++#include <stdint.h>
++#include <stddef.h>
++#include <string.h>
++#endif
++#define A51_HFS_NODE_MAX 32768u
++#define A51_CACHE_MAX_FILE (16u*1024u*1024u)
++struct a51_io {int (*read)(void*,uint64_t,void*,size_t);int (*write)(void*,uint64_t,const void*,size_t);int (*sync)(void*);void *ctx;uint64_t bytes;};
++struct a51_fork {uint64_t size;uint32_t start[8],count[8];};
++struct a51_hfs {struct a51_io io;uint64_t bytes;uint32_t block_size,blocks,create_date,jib;uint8_t uuid[8];struct a51_fork catalog;uint8_t node[A51_HFS_NODE_MAX];};
++struct a51_hfs_file {struct a51_fork data;uint32_t id;};
++struct a51_cache_fork {struct a51_io volume;struct a51_fork data;uint32_t block_size;};
++struct a51_sha {uint32_t h[8];uint64_t bytes;uint8_t block[64];unsigned used;};
++void a51_sha_init(struct a51_sha*);
++void a51_sha_update(struct a51_sha*,const void*,size_t);
++void a51_sha_final(struct a51_sha*,uint8_t out[32]);
++void a51_sha256(const void*,size_t,uint8_t out[32]);
++int a51_hfs_open(struct a51_hfs*,const struct a51_io*);
++int a51_hfs_journal_empty(struct a51_hfs*);
++int a51_hfs_find(struct a51_hfs*,const char*,struct a51_hfs_file*);
++int a51_hfs_read(struct a51_hfs*,const struct a51_hfs_file*,uint64_t,void*,size_t);
++int a51_hfs_cache_view(struct a51_hfs*,const struct a51_hfs_file*,struct a51_cache_fork*,struct a51_io*);
++int a51_hfs_cache_extent(struct a51_hfs*,const struct a51_hfs_file*,uint64_t*);
++#endif

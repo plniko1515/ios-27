@@ -1,0 +1,52 @@
+diff --git a/bsd/dev/a51_ufs_core.h b/bsd/dev/a51_ufs_core.h
+new file mode 100644
+--- /dev/null
++++ b/bsd/dev/a51_ufs_core.h
+@@ -0,0 +1,47 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef A51_UFS_CORE_H
++#define A51_UFS_CORE_H
++#include <stddef.h>
++#include <stdint.h>
++
++#define A51_UFS_MAX_BLOCK_SIZE 4096U
++#define A51_UFS_MAX_IO_BYTES 65536U
++#define A51_GPT_MAX_ENTRIES 256U
++#define A51_GPT_NAME_SIZE 37U
++
++struct a51_ufs_reader {
++	uint64_t block_count;
++	uint32_t block_size;
++	/* Physical logical-block units; callback must fill all blocks or fail. */
++	int (*read)(uint64_t lba, uint32_t blocks, void *out);
++	unsigned char *scratch; /* Caller-owned block_size bytes; serialize use. */
++	/* Writes are authorized for one validated, block-aligned SYSTEM view only. */
++	int (*write)(uint64_t lba, uint32_t blocks, const void *in);
++	uint64_t writable_base;
++	uint64_t writable_size;
++};
++
++struct a51_gpt_partition {
++	uint64_t first_lba;
++	uint64_t block_count;
++	uint32_t index; /* One-based original entry index, not compacted index. */
++	char name[A51_GPT_NAME_SIZE]; /* Printable ASCII, '?' for other code units. */
++};
++
++struct a51_gpt {
++	uint32_t entry_count;
++	uint32_t partition_count;
++	struct a51_gpt_partition partitions[A51_GPT_MAX_ENTRIES];
++};
++
++int a51_ufs_capacity(const struct a51_ufs_reader *, uint64_t *);
++int a51_ufs_read_bytes(struct a51_ufs_reader *, uint64_t, size_t, void *, size_t *);
++int a51_ufs_read_view(struct a51_ufs_reader *, uint64_t, uint64_t,
++    uint64_t, size_t, int, void *, size_t *);
++int a51_ufs_write_view(struct a51_ufs_reader *, uint64_t, uint64_t,
++    uint64_t, size_t, const void *, size_t *);
++int a51_ufs_write_bounds(const struct a51_ufs_reader *, uint64_t, uint64_t,
++    uint64_t, size_t);
++int a51_gpt_read(struct a51_ufs_reader *, struct a51_gpt *);
++int a51_gpt_label_equal(const char *, const char *);
++#endif
